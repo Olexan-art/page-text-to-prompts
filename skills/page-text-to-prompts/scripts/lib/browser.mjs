@@ -180,8 +180,10 @@ export async function openBrowser(browser = findBrowser()) {
  * Load a URL and wait until the network has been quiet for `quietMs`, or `capMs` has passed.
  * Returns the final URL the tab is on.
  */
-/** Analytics and chat widgets keep the network busy forever and carry no copy; they are not loaded. */
-export const BLOCKED_URLS = ["*google-analytics.com*", "*googletagmanager.com*", "*doubleclick.net*", "*facebook.net*", "*connect.facebook.*", "*hotjar.*", "*clarity.ms*", "*segment.io*", "*segment.com*", "*intercom.io*", "*intercomcdn.*", "*mixpanel.com*", "*amplitude.com*", "*fullstory.com*", "*optimizely.com*", "*tiktok.com*", "*snap.licdn.com*", "*bat.bing.com*", "*yandex.*", "*.mp4*", "*.webm*", "*youtube.com/embed*", "*player.vimeo.com*"];
+/** Analytics and chat widgets keep the network busy forever and carry no copy; they are not loaded.
+ * Fonts and raster images are not loaded either (1.012): the skill reads copy, not design, and a
+ * blocked image still keeps its alt text and its box in the DOM. */
+export const BLOCKED_URLS = ["*google-analytics.com*", "*googletagmanager.com*", "*doubleclick.net*", "*facebook.net*", "*connect.facebook.*", "*hotjar.*", "*clarity.ms*", "*segment.io*", "*segment.com*", "*intercom.io*", "*intercomcdn.*", "*mixpanel.com*", "*amplitude.com*", "*fullstory.com*", "*optimizely.com*", "*tiktok.com*", "*snap.licdn.com*", "*bat.bing.com*", "*yandex.*", "*.mp4*", "*.webm*", "*youtube.com/embed*", "*player.vimeo.com*", "*.woff2*", "*.woff*", "*.ttf*", "*.otf*", "*.png*", "*.jpg*", "*.jpeg*", "*.webp*", "*.gif*", "*.avif*"];
 
 export async function loadAndSettle(session, url, { quietMs = 600, capMs = 10_000 } = {}) {
   let inflight = 0;

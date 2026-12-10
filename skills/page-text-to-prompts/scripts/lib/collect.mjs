@@ -5,16 +5,31 @@
 export function scrollThrough() {
   return (async () => {
     const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+    // 1.012: one screen per step (no band of the page is skipped, so lazy blocks still see the
+    // viewport), and the pause is as long as the page keeps loading: 120 ms when nothing new was
+    // requested, up to 600 ms while resources still arrive. It was a flat 300 ms per 800 px.
+    performance.setResourceTimingBufferSize?.(5000);
+    const loaded = () => performance.getEntriesByType("resource").length;
+    const settle = async (min, max) => {
+      const start = Date.now();
+      let seen = loaded();
+      await pause(min);
+      while (Date.now() - start < max && loaded() !== seen) {
+        seen = loaded();
+        await pause(120);
+      }
+    };
+    const step = Math.max(600, window.innerHeight || 800);
     let last = -1;
     for (let i = 0; i < 60; i += 1) {
-      window.scrollBy(0, 800);
-      await pause(300);
+      window.scrollBy(0, step);
+      await settle(120, 600);
       const y = window.scrollY;
       if (y === last) break;
       last = y;
     }
     window.scrollTo(0, 0);
-    await pause(500);
+    await settle(200, 500);
     return document.documentElement.scrollHeight;
   })();
 }

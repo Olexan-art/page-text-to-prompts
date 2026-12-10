@@ -3,6 +3,8 @@
 // card groups with their counts, the canonical variables, and an empty example to write into.
 // Also the brief: the page's text as plain lines, much shorter than page.json, for the agent to read.
 
+import { brandTerms } from "./checks.mjs";
+
 const CODE = { h1: "h1", h2: "h2", h3: "h3", h4: "h3", h5: "h3", h6: "h3", p: "text", li: "item", button: "button", link: "link", price: "price", quote: "quote", small: "small", label: "label" };
 const CANONICAL = {
   product: ["the product's name and what it is, in a few words", false],
@@ -139,6 +141,9 @@ export function buildBrief(page) {
   lines.push(`# ${page.page.title || page.page.url}`);
   lines.push(`${page.page.url} · lang ${page.page.lang || "?"} · layers ${page.page.layers.join("+")} · ${v.totalWords} words · js_only ${pct(v.jsOnlyShare)} · collapsed ${pct(v.collapsedShare)}`);
   if (page.page.metaDescription) lines.push(`meta: ${page.page.metaDescription}`);
+  // The exact words the brand check refuses (R3), so a draft does not fail the build on them (1.012).
+  const brand = brandTerms(page);
+  lines.push(`forbidden_brand_tokens: ${brand.length ? brand.join(", ") : "none found"} · and no run of 6 words from the page (overlap)`);
   lines.push("");
   for (const b of page.blocks) {
     lines.push(`## ${b.id} · ${b.words} words${b.statusWords.collapsed ? ` · ${b.statusWords.collapsed} collapsed` : ""}${b.statusWords.js_only ? ` · ${b.statusWords.js_only} js_only` : ""}`);

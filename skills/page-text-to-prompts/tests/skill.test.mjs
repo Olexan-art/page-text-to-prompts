@@ -200,6 +200,10 @@ test("the brief carries word counts and the draft one header per candidate", asy
   const page = await studioPage();
   const brief = buildBrief(page);
   assert.match(brief, /- h1 \d+w: Your students book/);
+  // 1.012: the words the brand check refuses, in the header, exactly as checks.mjs computes them
+  const expected = `forbidden_brand_tokens: ${brandTerms(page).join(", ")} · and no run of 6 words from the page (overlap)`;
+  assert.ok(brandTerms(page).length > 0);
+  assert.ok(brief.split("\n").slice(0, 4).includes(expected), brief.split("\n").slice(0, 4).join("\n"));
   const draft = draftCompact(page, guessType);
   assert.equal((draft.match(/^## p\d\d /gm) || []).length, 9);
   assert.match(draft, /^language: en$/m);

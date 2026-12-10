@@ -32,13 +32,14 @@ Every path below may point anywhere writable; `work/` is the default, not a rule
 1. **Read (script).** `node dist/read.mjs <url> --out work/page.json`
    - Options: `--no-render` (source HTML only), `--lang <code>` (draft language).
    - Result: in `work/`, `brief.md` (read this), `analysis.md` (the draft, 1 header per candidate with a guessed type) and `page.json` (for the build; do not open it). If `analysis.md` exists, the draft goes to `analysis.draft.md`.
+   - The first lines of `brief.md` give `forbidden_brand_tokens`: the exact words the `brand` check refuses (R3). Keep them out of every line you write.
    - `brief.md` has 1 line per element: type, word count, status (`js_only`, `collapsed`, `not_in_a11y`, or none for `ok`), text, grouped by candidate `bNN`. `[g3#2]` is card 2 of group `g3`.
-   - Time: 5 to 30 seconds. The render stops after 45 seconds and the read continues from the HTML.
+   - Time: 4 to 25 seconds. The render stops after 45 seconds and the read continues from the HTML.
    - On failure: `REFUSED <code>` (exit 2): stop and tell the user (see Refusal codes). If the scripts cannot run (no Node 22, no shell, no network), tell the user in 1 line and offer the saved-page route.
 2. **Fill in `work/analysis.md` (judgement).** See the next section. Write in English, or in the language the user asked for, with its code in `language:`.
 3. **Build (script).** `node dist/build.mjs work/page.json work/analysis.md --html work/report.html --md work/page-prompts.md --json work/page-prompts.json`
    - Result: the 3 files and `checks: 5 of 5 passed`. Examples off their range are warnings only.
-   - On failure: `REFUSED` lists each problem with its check: `overlap` (R2), `brand` (R3), `volume` (no word range), `variables` (undeclared `{name}`), `blocks` (candidate missing, unknown or used twice), `schema` (missing field or value not allowed), or a line that cannot be read. Fix only the listed lines and run the build again.
+   - On failure: `REFUSED` lists each problem with its check: `overlap` (R2), `brand` (R3), `volume` (no word range), `variables` (undeclared `{name}`), `blocks` (candidate missing, unknown or used twice), `schema` (missing field or value not allowed), or a line that cannot be read. Fix only the listed lines with an edit (do not rewrite the file) and run the build again.
 
 ## analysis.md
 
@@ -102,6 +103,7 @@ techniques:
 - Each candidate goes in exactly 1 block or is dropped. A candidate cannot be split.
 - A very large candidate (for example a 1,400-word article with many subsections) stays 1 block: write its repeated subsections as 1 group, for example `5 x section "Section":` with `h3` and `text`. Use the closest type, or `other`.
 - Techniques are instructions, not labels: not "uses PAS" but "name the problem in 1 sentence, its cost in the second, {product} in the third". Only what the text does.
+- Each technique says the mechanism and its effect on the reader: what it does, then which doubt or objection it removes. Example: "Give the setup time in the subheadline, so the fear of a long setup is gone before the button."
 - The example is the block for 1 fictional product. Near the range is enough.
 
 ## Verification
@@ -119,20 +121,11 @@ techniques:
 ## Chat summary
 
 - The number of blocks, the skeleton, 1 or 2 useful techniques.
-- Visibility notes that matter: text only after JavaScript, folded FAQ answers.
+- 2 lines on the order of the blocks: why they come in this sequence for the page's `awareness` (for example: pain, then a demo, prices only after proof, because the reader is still comparing solutions).
+- Visibility, from the header of `brief.md`: above 10% `js_only`, say in 1 sentence which selling blocks a crawler without JavaScript does not see; `collapsed`: name a selling block folded behind a click (pricing, features, proof); folded FAQ answers are normal, leave them out. Name the blocks; give no numbers that the brief does not give.
 - Do not paste every prompt. If the user asked about 1 block, show its prompt and example.
 - Say once: the blocks and wording are your reading; the layers, counts and checks are the scripts'.
-
-## Updates
-
-- `dist/build.mjs` checks at most once a day whether a newer version of this skill is published: it asks getlooploop.com, and this repository's `plugin.json` on GitHub when that fails. Nothing about the page is sent; the README's *Update check and usage count* lists what the request carries. Do not mention that request to the user unless asked. When it finds one, it prints a line that starts with `update` on stderr.
-- Then tell the user in 1 line: the running and the new version. Offer the update command for the way the skill was installed, and run it only after the user agrees. Never change, download or overwrite the skill's files yourself.
-  - Claude Code plugin: the user types `/plugin marketplace update page-text-to-prompts`, or you run `claude plugin update page-text-to-prompts@page-text-to-prompts` in the shell. To have it update by itself: `/plugin` > **Marketplaces** > `page-text-to-prompts` > **Enable auto-update**.
-  - skills CLI: `npx skills update page-text-to-prompts`.
-  - Google Antigravity: `agy plugin install https://github.com/Olexan-art/page-text-to-prompts` again.
-  - claude.ai or the desktop app: the user uploads the new zip from https://github.com/Olexan-art/page-text-to-prompts/releases.
-  - If you do not know how it was installed, ask; do not guess.
-- The check is off with `--no-update-check`, with `GETLOOPLOOP_NO_UPDATE_CHECK=1`, and when `CI` is set. If the user asks for no network beyond the page, pass `--no-update-check` to `build.mjs`.
+- A line that starts with `update`: read `references/updates.md`.
 
 ## Refusal codes
 
@@ -153,3 +146,4 @@ Saved-page route: `node dist/read.mjs --file saved.html --url <address> --out wo
 | `references/block-types.md` | You are unsure of a block type. |
 | `references/variables.md` | You need a `{variable}` or add one. |
 | `references/analysis-schema.md` | You need the full format or the JSON form. |
+| `references/updates.md` | `build.mjs` prints a line that starts with `update`. |
