@@ -3,7 +3,7 @@
 // Refuses, listing every problem, unless the analysis passes all checks.
 
 import { readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { basename, resolve } from "node:path";
 import { CHECK_IDS, runChecks } from "./lib/checks.mjs";
 import { generatePrompt } from "./lib/prompt.mjs";
 import { parseCompact } from "./lib/compact.mjs";
@@ -27,17 +27,17 @@ const read = (file) => {
   try {
     return JSON.parse(readFileSync(file, "utf8"));
   } catch (error) {
-    console.log(`REFUSED ${file}: cannot be read as JSON (${error.message})`);
+    console.log(`REFUSED ${basename(file)}: cannot be read as JSON (${error.code || error.message})`);
     process.exit(2);
   }
 };
 const page = read(positional[0]);
 // analysis.md is the short form the agent writes; analysis.json (the full form) is still accepted.
 let analysis;
-if (/.md$/i.test(positional[1])) {
+if (/\.md$/i.test(positional[1])) {
   const parsed = parseCompact(readFileSync(positional[1], "utf8"), page);
   if (parsed.problems.length) {
-    console.log(`REFUSED ${positional[1]}: ${parsed.problems.length} line(s) could not be read`);
+    console.log(`REFUSED ${basename(positional[1])}: ${parsed.problems.length} line(s) could not be read`);
     for (const p of parsed.problems) console.log(`  - ${p}`);
     process.exit(2);
   }
@@ -48,7 +48,7 @@ const checks = runChecks(analysis, page);
 if (!checks.ok) {
   const lines = [...checks.schema.map((p) => `schema: ${p}`)];
   for (const [id, problems] of Object.entries(checks.results)) for (const p of problems) lines.push(`${id}: ${p}`);
-  console.log(`REFUSED ${positional[1].split(/[\/]/).pop()}: ${lines.length} problem(s)`);
+  console.log(`REFUSED ${basename(positional[1])}: ${lines.length} problem(s)`);
   for (const line of lines) console.log(`  - ${line}`);
   process.exit(2);
 }

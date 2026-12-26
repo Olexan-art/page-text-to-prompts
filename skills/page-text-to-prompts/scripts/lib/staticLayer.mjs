@@ -173,6 +173,7 @@ export function staticUnits(html) {
     top: null,
     height: null,
     inMain: Boolean(main && contains(main, e)),
+    spine: e === mainSpine || e === bodySpine,
   }));
   return { units, sections };
 }

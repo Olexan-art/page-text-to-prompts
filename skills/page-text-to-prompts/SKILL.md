@@ -3,7 +3,7 @@ name: page-text-to-prompts
 description: Splits the copy of a web page into blocks (hero, benefits, how it works, testimonials, pricing, FAQ, CTA and others) and writes 1 reusable prompt per block. Each prompt writes the same kind of text for a different product and has an example checked against it. Copy only; the design is ignored. Use when the user gives a URL and asks to break down or reverse-engineer the copy of a landing page, make prompts per section, write a similar block for their site, or see how a competitor's page is written.
 ---
 
-Version 1.012.
+Version 1.013.
 
 # Page text to prompts
 
@@ -101,7 +101,8 @@ techniques:
 
 - 1 block, 1 job. Leave out decorative text (widget labels, counters).
 - Each candidate goes in exactly 1 block or is dropped. A candidate cannot be split.
-- A very large candidate (for example a 1,400-word article with many subsections) stays 1 block: write its repeated subsections as 1 group, for example `5 x section "Section":` with `h3` and `text`. Use the closest type, or `other`.
+- An article comes as 1 candidate per section, cut at its headings. Join sections that do 1 job.
+- A very large candidate (for example a 1,400-word section with many subsections) stays 1 block: write its repeated subsections as 1 group, for example `5 x section "Section":` with `h3` and `text`. Use the closest type, or `other`.
 - Techniques are instructions, not labels: not "uses PAS" but "name the problem in 1 sentence, its cost in the second, {product} in the third". Only what the text does.
 - Each technique says the mechanism and its effect on the reader: what it does, then which doubt or objection it removes. Example: "Give the setup time in the subheadline, so the fear of a long setup is gone before the button."
 - The example is the block for 1 fictional product. Near the range is enough.

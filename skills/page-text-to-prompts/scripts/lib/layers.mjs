@@ -7,6 +7,8 @@ import { compactKey, keyContains } from "./staticLayer.mjs";
 export const STATUSES = ["ok", "js_only", "collapsed", "not_in_a11y"];
 export const MERGE_BELOW_WORDS = 8;
 export const SAMPLE_LIMIT = 8;
+/** A section under one heading stays whole up to here; a longer one is cut at its subheadings. */
+export const LONG_SECTION_WORDS = 1500;
 
 /**
  * The status of one unit. `inHtml` and `inA11y` are booleans, or null when that layer was not read.
@@ -46,6 +48,86 @@ function sectionEvidence(section) {
   return out;
 }
 
+// Elements of running text. When they lie side by side in the page's main container (an article, a
+// post, a help page), each is a container of its own, and only the headings say what belongs together.
+const FLOW_TAGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6", "p", "ul", "ol", "dl", "blockquote", "figure", "table", "pre", "details", "a", "button", "span", "small", "strong", "em", "code"]);
+// Containers that may lie between them: a wrapped table, a wrapped picture, a card grid.
+const LOOSE_TAGS = new Set(["div", "center", "picture"]);
+const level = (u) => (isHeading(u) ? Number(u.type[1]) : 9);
+const wordsOf = (list) => list.reduce((n, u) => n + u.words, 0);
+const mostlyShortLinks = (list) => {
+  const links = list.filter((u) => u.type === "link");
+  const words = wordsOf(list);
+  return words > 0 && links.length > 1 && wordsOf(links) / words > 0.7 && wordsOf(links) / links.length <= 4;
+};
+
+/** Neighbouring containers of running text joined into one run each; the others pass through. */
+function joinFlow(groups) {
+  const out = [];
+  let run = null;
+  for (const group of groups) {
+    const { section, elements } = group;
+    const alone = elements.every((u) => u.overlay) || mostlyShortLinks(elements);
+    const flow = Boolean(section) && (section.spine || FLOW_TAGS.has(section.tag) || (LOOSE_TAGS.has(section.tag) && elements.every(isHeading)));
+    if (alone && (flow || LOOSE_TAGS.has(section?.tag))) {
+      out.push(group); // a contents list or an overlay between two paragraphs does not end the run
+      continue;
+    }
+    const sameSide = run && run.section.inMain === section?.inMain;
+    // A loose container belongs to the heading above it, unless it brings one of the same rank.
+    const joins = sameSide && LOOSE_TAGS.has(section?.tag) && run.heading < Math.min(...elements.map(level));
+    if (flow || joins) {
+      if (!sameSide) out.push((run = { section, elements: [], flow: true, heading: 9 }));
+      run.elements.push(...elements);
+      const last = elements.filter(isHeading).pop();
+      if (flow && last) run.heading = level(last);
+    } else {
+      run = null;
+      out.push(group);
+    }
+  }
+  return out;
+}
+
+/** A run cut at its headings: h2, or the first level used twice when there is no h2. */
+function cutAtHeadings(elements) {
+  const count = (n) => elements.filter((u) => level(u) === n).length;
+  const cut = count(2) ? 2 : [1, 3, 4, 5, 6].find((n) => count(n) >= 2);
+  if (!cut) return [elements];
+  const parts = [];
+  let current = [];
+  for (const u of elements) {
+    if (level(u) <= cut && current.some((x) => !isHeading(x) || level(x) <= cut)) {
+      parts.push(current);
+      current = [];
+    }
+    current.push(u);
+  }
+  parts.push(current);
+  return parts;
+}
+
+/** A section past LONG_SECTION_WORDS cut at its own subheadings, into as few parts as fit. */
+function cutLong(elements) {
+  if (wordsOf(elements) <= LONG_SECTION_WORDS) return [elements];
+  const sub = [3, 4, 5, 6].find((n) => elements.filter((u) => level(u) === n).length >= 2);
+  if (!sub) return [elements];
+  const parts = [[]];
+  let piece = [];
+  const place = () => {
+    const last = parts[parts.length - 1];
+    if (last.length && wordsOf(last) + wordsOf(piece) > LONG_SECTION_WORDS) parts.push(piece);
+    else last.push(...piece);
+    piece = [];
+  };
+  for (const u of elements) {
+    if (level(u) <= sub && piece.length) place();
+    piece.push(u);
+  }
+  place();
+  return parts;
+}
+
 /**
  * Cut the classified units into candidate blocks.
  * Returns { blocks, excluded }; blocks carry id, evidence, elements; excluded carries reason and a sample.
@@ -59,8 +141,15 @@ export function segment(units, sections) {
     bySection.get(u.sec).push(u);
   }
   let raw = [];
-  for (const [sec, list] of bySection) {
-    const section = sections[sec];
+  const groups = [...bySection].map(([sec, elements]) => ({ section: sections[sec], elements }));
+  for (const { section, elements: list, flow } of joinFlow(groups)) {
+    if (flow) {
+      for (const part of cutAtHeadings(list)) {
+        const pieces = cutLong(part);
+        for (const elements of pieces) raw.push({ section, elements, flow, long: pieces.length > 1 });
+      }
+      continue;
+    }
     // 2. Split at h2 when a section holds two or more.
     const h2s = list.filter((u) => u.type === "h2").length;
     if (h2s >= 2) {
@@ -95,7 +184,7 @@ export function segment(units, sections) {
     else if (tagReason) reason = tagReason;
     else if (words > 0 && linkWords / words > 0.7 && shortLinks) reason = "navigation";
     // A mega-menu or a link footer: many short items (list entries, buttons, labels) and little else.
-    else if (block.elements.length >= 15 && words > 0 && block.elements.filter((u) => u.words <= 4 && !/\d/.test(u.text) && !/^h[12]$/.test(u.type)).reduce((n, u) => n + u.words, 0) / words >= 0.7) reason = "navigation";
+    else if (!block.flow && block.elements.length >= 15 && words > 0 && block.elements.filter((u) => u.words <= 4 && !/\d/.test(u.text) && !/^h[12]$/.test(u.type)).reduce((n, u) => n + u.words, 0) / words >= 0.7) reason = "navigation";
     else if (words < 30 && LEGAL.test(text) && !block.elements.some(isHeading)) reason = "legal";
     else if ((block.section?.tag === "footer" || block.section?.role === "contentinfo") && !block.elements.some((u) => u.type === "h2" || u.type === "button")) reason = "footer";
     else if ((block.section?.tag === "header" || block.section?.role === "banner") && !block.section?.inMain && !block.elements.some((u) => u.type === "h1" || u.type === "button")) reason = "header";
@@ -129,7 +218,8 @@ export function segment(units, sections) {
   }
 
   const out = blocks.map((b, i) => {
-    const evidence = sectionEvidence(b.section);
+    const evidence = b.flow ? ["running text under one heading"] : sectionEvidence(b.section);
+    if (b.long) evidence.push("long section, cut at its subheadings");
     if (b.split) evidence.push("h2 split");
     if (b.merged) evidence.push(`${b.merged} small candidate(s) merged in`);
     const statusWords = Object.fromEntries(STATUSES.map((s) => [s, 0]));

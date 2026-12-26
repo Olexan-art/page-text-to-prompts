@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { homedir, tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { countWords, countChars, rangeVerdict, shingles } from "../scripts/lib/text.mjs";
@@ -133,7 +135,7 @@ test("the report, markdown and json render from the fixture", async () => {
   const a = analysis();
   const html = renderReport({ page, analysis: a, checks: runChecks(a, page) });
   assert.ok(html.startsWith("<!doctype html>"));
-  assert.ok(html.includes('class="motanka"'));
+  assert.doesNotMatch(html, /class="(motanka|deco|corner)/, "no decorative art");
   assert.ok(html.includes("x.com/Looploopnow"));
   assert.ok(!/<script src=/.test(html), "no external scripts");
   assert.equal((html.match(/class="blk"/g) || []).length, 9);
@@ -158,8 +160,8 @@ test("the report carries both languages and opens in English", async () => {
   const html = renderReport({ page, analysis: analysis(), checks: null });
   assert.match(html, /<html lang="en" data-lang="en">/);
   assert.ok(html.includes('data-set-lang="en"') && html.includes('data-set-lang="uk"'));
-  assert.ok(html.includes('<span class="l-en">Result</span>'));
-  assert.ok(html.includes('<span class="l-uk" lang="uk">Результат</span>'));
+  assert.ok(html.includes('<span class="l-en">What to do first</span>'));
+  assert.ok(html.includes('<span class="l-uk" lang="uk">Що зробити спершу</span>'));
   assert.ok(buildMarkdown({ page, analysis: analysis() }).includes("## Blocks and prompts"));
 });
 
@@ -237,4 +239,105 @@ test("the footer links to GLLmolfar with its own icon inline, utm parameters, bo
   assert.match(a, /<img class="gm-ico" src="data:image\/png;base64,iVBORw0KGgo[^"]+" alt="" width="16" height="16">/);
   for (const t of ["GLLmolfar", "crawl your whole site", "проскануйте весь сайт"]) assert.ok(a.includes(t), t);
   assert.doesNotMatch(a.replace(/<img[^>]*>/, "").replace(/^href="[^"]+"/, ""), /\d/, "no page count or price");
+});
+
+// ---------- 1.013: an article is cut at its headings ----------
+
+const words = (n) => Array.from({ length: n }, (_, i) => ["garden", "tools", "want", "a", "dry", "shelf"][i % 6]).join(" ") + ".";
+/** An article whose headings and paragraphs lie side by side, as most blog engines write them. */
+function articleHtml({ sections = 9, paragraphs = 4, size = 35, heading = (t) => `<h2>${t}</h2>`, inside = () => "", before = "" } = {}) {
+  const body = Array.from({ length: sections }, (_, i) => `${heading(`Step number ${i + 1} of the care`)}${`<p>${words(size)}</p>`.repeat(paragraphs)}${inside(i)}`).join("");
+  return `<!doctype html><html lang="en"><head><title>Garden tools</title></head><body><header><nav><a href="/a">Home</a><a href="/b">Blog</a></nav></header><main><article><h1>How to keep garden tools for years</h1><p>${words(30)}</p>${before}${body}</article></main><footer><p>© 2026 Garden</p></footer></body></html>`;
+}
+const cut = async (html) => (await readPage({ html, url: "https://garden.example/" }, { render: false })).page;
+
+test("an article with nine sections is an opening and nine blocks, not one block per paragraph", async () => {
+  const plain = await cut(articleHtml());
+  assert.equal(plain.blocks.length, 10);
+  assert.equal(plain.blocks[0].elements[0].type, "h1");
+  for (const b of plain.blocks.slice(1)) {
+    assert.equal(b.elements[0].type, "h2");
+    assert.equal(b.elements.length, 5);
+  }
+  const rich = await cut(
+    articleHtml({
+      heading: (t) => `<div class="mw-heading"><h2>${t}</h2></div>`,
+      before: '<ul><li><a href="#1">Clean</a></li><li><a href="#2">Dry</a></li></ul>',
+      inside: (i) => `<h3>A detail</h3><p>${words(12)}</p><ul><li>${words(4)}</li></ul><div><table><tr><td>Oil</td><td>Weekly rub</td></tr></table></div><blockquote>${words(9 + i)}</blockquote>`,
+    }),
+  );
+  assert.equal(rich.blocks.length, 10);
+  assert.ok(rich.blocks[1].elements.some((e) => e.text === "Weekly rub"), "the wrapped table stays in its section");
+});
+
+test("no text of an article is lost and its order is kept", async () => {
+  const page = await cut(articleHtml({ paragraphs: 2, inside: (i) => `<p>Mark ${i} closes this part of the text here.</p>` }));
+  const all = page.blocks.flatMap((b) => b.elements.map((e) => e.text)).join(" ");
+  let at = -1;
+  for (let i = 0; i < 9; i += 1) {
+    const next = all.indexOf(`Mark ${i} closes`);
+    assert.ok(next > at, `part ${i}`);
+    at = next;
+  }
+});
+
+test("a section is cut only when it is truly long, and then at its subheadings", async () => {
+  const sub = (n, size) => Array.from({ length: n }, (_, i) => `<h3>Part ${i + 1}</h3><p>${words(size)}</p>`).join("");
+  const whole = await cut(articleHtml({ sections: 2, paragraphs: 1, inside: () => sub(6, 200) }));
+  assert.equal(whole.blocks.length, 3);
+  const long = await cut(articleHtml({ sections: 2, paragraphs: 1, inside: () => sub(6, 500) }));
+  assert.equal(long.blocks.length, 7);
+  assert.ok(long.blocks.slice(1).every((b) => b.words <= 1500));
+  assert.ok(long.blocks[2].evidence.includes("long section, cut at its subheadings"));
+});
+
+test("sections that are containers of their own are cut as before", async () => {
+  const html = `<!doctype html><html lang="en"><body><main><section><h1>${words(6)}</h1><p>${words(20)}</p></section><section><h2>One</h2><p>${words(20)}</p></section><div><p>${words(20)}</p></div><section><h2>Two</h2><p>${words(20)}</p></section></main></body></html>`;
+  assert.equal((await cut(html)).blocks.length, 4);
+});
+
+test("a page.json and an analysis saved by 1.012 still build", async () => {
+  // What 1.012 stored for an article: a candidate per paragraph, no mark of running text.
+  const page = JSON.parse(JSON.stringify(await studioPage()));
+  page.tool.version = "1.012";
+  const extra = { ...page.blocks[8], id: "b10", evidence: ["container <p>"], elements: [{ type: "p", text: "A paragraph on its own.", words: 5, chars: 23, group: null, item: null, status: "ok" }], words: 5 };
+  page.blocks.push(extra);
+  const { analysis: a, problems } = parseCompact(fixture("studio-analysis.en.md").replace(/\| b09$/m, "| b09 b10"), page);
+  assert.deepEqual(problems, []);
+  assert.equal(runChecks(a, page).ok, true);
+  assert.ok(renderReport({ page, analysis: a, checks: null }).includes("b09 + b10"));
+});
+
+test("no file the skill writes, and no refusal, carries a local path", () => {
+  const dir = mkdtempSync(join(tmpdir(), "folder-of-somebody-"));
+  try {
+    copyFileSync(join(here, "fixtures", "studio.html"), join(dir, "saved.html"));
+    const run = (script, ...args) => spawnSync(process.execPath, [join(here, "..", "scripts", script), ...args], { encoding: "utf8" });
+    assert.equal(run("read.mjs", "--file", join(dir, "saved.html"), "--out", join(dir, "page.json")).status, 0);
+    writeFileSync(join(dir, "analysis.md"), fixture("studio-analysis.en.md"));
+    const built = run("build.mjs", join(dir, "page.json"), join(dir, "analysis.md"), "--html", join(dir, "report.html"), "--md", join(dir, "p.md"), "--json", join(dir, "p.json"));
+    assert.equal(built.status, 0, built.stdout);
+    const names = readdirSync(dir);
+    assert.ok(names.length >= 6);
+    for (const name of names) {
+      const text = readFileSync(join(dir, name), "utf8");
+      for (const secret of ["folder-of-somebody", homedir(), homedir().replace(/\\/g, "/"), "file://"]) assert.ok(!text.includes(secret), `${name}: ${secret}`);
+    }
+    writeFileSync(join(dir, "analysis.md"), "nonsense");
+    const refused = run("build.mjs", join(dir, "page.json"), join(dir, "analysis.md"));
+    assert.equal(refused.status, 2);
+    assert.ok(!refused.stdout.includes("folder-of-somebody"), refused.stdout);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the report gives the result first and the method folded at the end", async () => {
+  const html = renderReport({ page: await studioPage(), analysis: analysis(), checks: null });
+  const order = ['class="sum"', "What to do first", "Page skeleton", 'class="blk"', "Who sees what", "Page profile", ">Variables<", ">Method<", '<footer class="foot">'].map((s) => html.indexOf(s, html.indexOf("<body>")));
+  assert.ok(order.every((x) => x > 0), order.join());
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+  assert.doesNotMatch(html, /<details class="panel fold"[^>]* open/);
+  assert.doesNotMatch(html, /font-weight:[789]\d\d|font:[789]\d\d /);
+  assert.match(html, /prefers-color-scheme:dark/);
 });

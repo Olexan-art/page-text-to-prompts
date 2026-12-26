@@ -263,6 +263,7 @@ export function collectUnits() {
       top: Math.round(r.top + window.scrollY),
       height: Math.round(r.height),
       inMain: Boolean(main && main.contains(e)),
+      spine: e === mainSpine || e === bodySpine,
     };
   });
 

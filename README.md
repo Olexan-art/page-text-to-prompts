@@ -1,6 +1,6 @@
 # Page text to prompts
 
-An Agent Skill from [GetLoopLoop](https://www.getlooploop.com) for Claude Code, claude.ai, Codex, opencode and other agents that load `SKILL.md` skills. Version **1.012**.
+An Agent Skill from [GetLoopLoop](https://www.getlooploop.com) for Claude Code, claude.ai, Codex, opencode and other agents that load `SKILL.md` skills. Version **1.013**.
 
 Give it a URL. It splits the page's copy into blocks (hero, benefits, how it works, testimonials, pricing, FAQ, CTA…) and, for every block, writes what the block does, how it is built (parts, order, words per part, techniques, tone), a reusable prompt that writes the same kind of block for another product, and an example written from that prompt and measured against it. It copies the shape of the text, never the text: a script refuses any result that shares six words in a row with the page or names its brand.
 
@@ -8,13 +8,17 @@ The page is read three ways and compared: the raw HTML, the page rendered in the
 
 The scripts call no model and no API. The agent running the skill writes only its judgements, in a short `analysis.md` (one line per element: code, word range, what it must contain, an example); the scripts read the page, measure it, derive the character ranges, assemble every prompt and check the result. Prompts and examples are in English unless the user asks for another language.
 
-![The report's head: the page, its measured pills, where each number comes from, and the result](docs/report-light.png)
+An article is cut at its headings: a section with everything under its heading is one block. A section is cut again, at its subheadings, only past 1,500 words; pieces under 8 words join a neighbour.
+
+![The report's head: the page, the result in one sentence, the key figures and what to do first](docs/report-light.png)
 
 ## The report
 
-The skeleton of the page, each block's width its word count, and what each layer sees of every block:
+The result comes first, then what to do with it and the blocks; who sees what, the profile, the variables and the method are folded below. It follows the light or dark setting of the reader's system and prints with everything open.
 
-![The page skeleton and who sees what](docs/report-layers.png)
+What each layer sees of every block:
+
+![Who sees what: each block's words by status](docs/report-layers.png)
 
 The page profile: the reader's awareness, the main promise with variables, the persuasion logic and the threads that run through the page:
 

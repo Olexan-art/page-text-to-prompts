@@ -39,7 +39,7 @@ async function renderInner(url, { browserPath = findBrowser() } = {}) {
   // The deadline may win the race; the browser is closed either way.
   const closeLater = setTimeout(() => handle.close(), RENDER_DEADLINE_MS + 1_000);
   try {
-    say(`rendering in ${handle.browser.split(/[\/]/).pop()}…`);
+    say(`rendering in ${handle.browser.split(/[\\/]/).pop()}…`);
     const finalUrl = await loadAndSettle(session, url);
     await session.evaluate(asExpression(scrollThrough), 25_000);
     const opened = await session.evaluate(asExpression(expandDisclosures), 10_000);
